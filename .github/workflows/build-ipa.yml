@@ -1,0 +1,64 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unzip the project
+        run: |
+          set -e
+          ZIP=$(ls *.zip | head -n 1)
+          echo "Unzipping $ZIP"
+          mkdir -p _src
+          unzip -q "$ZIP" -d _src
+
+      - name: Find the Xcode project
+        id: find
+        run: |
+          set -e
+          PROJ=$(find . -name "project.pbxproj" | head -n 1)
+          if [ -z "$PROJ" ]; then echo "No .xcodeproj found"; find . -maxdepth 4 -type d; exit 1; fi
+          PROJDIR=$(dirname "$(dirname "$PROJ")")
+          echo "projdir=$PROJDIR" >> "$GITHUB_OUTPUT"
+          echo "Found project in: $PROJDIR"
+
+      - name: Build (no signing)
+        run: |
+          set -e
+          cd "${{ steps.find.outputs.projdir }}"
+          xcodebuild \
+            -project PingMe.xcodeproj \
+            -target PingMe \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package into .ipa
+        run: |
+          set -e
+          cd "${{ steps.find.outputs.projdir }}"
+          APP=$(find build/Build/Products -name "PingMe.app" -maxdepth 3 | head -n 1)
+          if [ -z "$APP" ]; then echo "App not built"; find build/Build/Products -maxdepth 3 || true; exit 1; fi
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -r PingMe.ipa Payload >/dev/null
+          echo "ipa=${{ steps.find.outputs.projdir }}/PingMe.ipa" >> "$GITHUB_ENV"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: PingMe-ipa
+          path: ${{ env.ipa }}
+          if-no-files-found: error
