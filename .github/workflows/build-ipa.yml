@@ -1,5 +1,9 @@
 name: Build IPA
 
+# Unzips the project zip you uploaded, builds an UNSIGNED PingMe.ipa on a
+# free macOS runner, and gives it to you as a downloadable artifact.
+# You then sign + install it with Sideloadly on Windows.
+
 on:
   workflow_dispatch:
   push:
